@@ -1,0 +1,298 @@
+OVERTIME 2026 — Implementation Plan
+Articon · RSET Kochi · Working draft, Nov 28, 2026 · Event: Dec 18–20, 2026 (20 days to build)
+1. Decisions locked
+• Certificate rule: a participant needs attendance at at least 2 workshops. Stored as a setting (cert_required_workshops = 2). The number of workshops is just rows in a table, so organisers can add or remove one without code changes. Only active, verified attendance counts. Enrollment never counts.
+• House = Company. The five simulated companies are the "houses" used for ID cards, Sunday team assembly and the treasure hunt. There is no separate house model.
+• Activation: after a passport is assigned, the participant opens Activate account, enters Passport Number plus Booking ID or registered phone, then sets a password. After that they log in with Passport Number + password.
+• From the spec, unchanged: Next.js + TypeScript + Tailwind, Supabase (Postgres, Auth, RLS, Realtime), Vercel, PWA. Four portals (participant, volunteer, admin, judge). Append-only score ledger. Company score = 90-point weighted base + side-quest bonus capped at 10.
+• My refinements (tell me if you disagree):
+    ◦ Transactional business logic lives in Postgres functions (one round trip, one transaction), not scattered across Edge Functions.
+    ◦ Operations needing the service-role key (login resolution, activation, bulk staff creation) live in a server-only service layer that stays portable to Bun/Node later.
+    ◦ Individual staff accounts for volunteers (no shared stall logins), so the audit log is meaningful.
+2. Architecture
+Browser (installable PWA)
+   │  direct reads (RLS)         │  writes via RPC (user JWT)
+   ▼                             ▼
+Next.js on Vercel  ───────►  Supabase Postgres (RLS + functions)
+   │ server-only handlers          ▲ Realtime: stall status, staff feeds
+   └─ service-role: login, activation, staff creation, import
+Principles:
+1.  Participant UUID is the only identity anchor. Passport numbers are replaceable pointers.
+2.  The database enforces every rule (constraints, partial unique indexes, functions). UI checks are only for friendliness.
+3.  No browser write touches score, attendance or assignment tables directly. Every write is a permission-checked function that records an audit row.
+4.  Every volunteer write carries a client-generated idempotency key, so retries and offline replays never double-award.
+5.  Participants poll; only stall status and staff screens use Realtime (the free tier allows roughly 200 concurrent connections).
+6.  The service-role key exists only in server environment variables.
+Repository layout
+overтime/
+  src/app/
+    (auth)/login, activate, unauthorised, password-recovery
+    (participant)/participant/{dashboard,passport,workshops,carnival,map,company,activities,results}
+    (volunteer)/volunteer/{dashboard,registration,passport-assignment,passport-replacement,scan,attendance,carnival,side-quests,company-operations,stall-management,activity-scoring}
+    (admin)/admin/{dashboard,participants,import,passports,passport-history,volunteers,permissions,workshops,stalls,map-editor,companies,team-randomizer,departments,side-quests,scoring,judges,leaderboards,activities,certificates,audit-logs,settings}
+    (judge)/judge/{dashboard,companies,evaluation,submissions}
+    api/auth/{login,activate,logout}
+  src/components/{ui,scan,passport,map,tables,forms}
+  src/lib/{supabase,permissions,offline,format,qr}
+  src/server/         service layer (the only place the service-role client is used)
+  supabase/migrations, supabase/tests, supabase/seed.sql
+  scripts/{generate-passports,seed-demo,loadtest}
+  docs/{deployment,admin-guide,volunteer-guide,testing,backup}
+Environment variables: NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY (server only), INTERNAL_EMAIL_DOMAIN, ACTIVATION_MAX_ATTEMPTS, APP_ENV. Separate dev/demo and production projects; demo seed data never loads into production.
+3. Identity and authentication
+3.1 Entities
+• Participant — created at import, permanent UUID, never changes.
+• Passport — a pre-generated number (OVT26-00125) in an inventory table with a status. The QR encodes exactly this string.
+• Assignment — links a passport to a participant with status active, replaced or revoked, plus who and when.
+3.2 Staff accounts
+Volunteers, organisers and judges are created in bulk from a CSV (name, email, role, permissions, station). The server creates Supabase Auth users with generated temporary passwords and exports a credentials sheet for the organisers. A forced password change happens on first login. Staff log in with email + password on a separate tab of /login.
+3.3 Participant activation
+1.  Participant enters Passport Number, then either Booking ID or phone, then a new password (min 8 chars).
+2.  Server checks: the passport has an active assignment, and the account is not yet activated.
+3.  Server verifies Booking ID (trimmed, case-insensitive) or phone (normalised to the last 10 digits) against the assigned participant.
+4.  Attempts are rate limited in a database table, max 5 per 15 minutes per passport and per IP. After that the participant must see a registration volunteer.
+5.  On success the server creates the Supabase Auth user with an internal email derived from the participant UUID (never from the passport number, never shown anywhere), stores participants.auth_user_id, and marks the account activated.
+6.  Wrong-input errors are generic, so passport numbers cannot be enumerated.
+A registration volunteer or organiser can reset activation if a participant forgets the password; the participant then re-runs activation. Public signup stays disabled and email confirmation is off.
+3.4 Login
+The server route receives Passport Number + password, resolves the currently active assignment to the participant's internal email, then signs in through Supabase Auth and sets session cookies. Replaced or revoked passports fail with the same generic error.
+3.5 Passport replacement
+One transaction: validate the new number is available, mark the old assignment replaced (with reason, actor, timestamp, previous number), create the new active assignment, update the participant's current passport pointer. No other table is touched. The Auth user is unchanged, so scores, attendance, company and department all remain intact, and the old number stops working immediately.
+3.6 Roles and revocation
+The source of truth is the user_roles and volunteer_permissions tables, checked inside every function. A role copy in app_metadata (which users cannot edit) is used only for routing convenience in middleware. If an organiser revokes a volunteer, writes fail immediately even if the page is still open.
+Volunteer permissions: registration, stall, workshop, corporate, activity, organising. No volunteer gets admin powers by default.
+3.7 Registration-desk fallback
+Assignment needs a connection because uniqueness must be checked. If it is down, volunteers log passport-to-participant pairs on a printed sheet, and an admin bulk-assign tool (CSV of registration ID + passport) catches up later, with the same validation and audit.
+4. Database
+4.1 Conventions
+UUID primary keys, created_at/updated_at, status columns instead of deletes, foreign keys everywhere, pg_trgm index on participant names, normalised phone and lower-cased email columns for search. All functions are SECURITY DEFINER with a fixed search_path.
+4.2 Tables (grouped)
+Group
+Tables
+Notes
+Identity
+participants, passports (inventory, added by me), passport_assignments, registration_imports, profiles, user_roles, volunteer_permissions, volunteers, judges
+participants: registration_id (unique), name, email, phone, phone_norm, college, booking_id, current_passport, auth_user_id, activated_at
+Workshops
+workshops, workshop_attendance
+attendance has verification (verified/pending)
+Carnival
+stalls, volunteer_assignments, stall_status_history, stall_live_status, performance_tiers, carnival_completions
+stall_live_status is a tiny table that Realtime publishes
+Corporate
+companies, departments, company_departments, company_memberships, executive_assignments, departmental_tasks, task_completions, team_proposals
+team_proposals holds randomizer drafts before confirmation
+Side quests, judging
+side_quests, side_quest_completions, side_quest_contributors, judge_assignments, company_evaluations, presentations
+evaluations: one row per judge per company
+Scoring, activities
+score_transactions, company_score_components, company_results, event_activities, activity_completions, schedule_items
+activity completions can target a participant or a company (team)
+Admin, config
+audit_logs, sponsor_assets, event_settings, map_locations, idempotency_keys, auth_attempts
+audit_logs blocks update and delete by trigger
+4.3 Critical constraints
+• passport_assignments: UNIQUE(passport_number) (a number is never reused, even after replacement) and a partial unique index on participant_id WHERE status='active'.
+• company_memberships: unique active membership per participant; department must belong to the same company (composite foreign key).
+• executive_assignments: UNIQUE(company_id, role); foreign key (participant_id, company_id) into memberships, so executives must be members of that company.
+• workshop_attendance: unique active (participant_id, workshop_id).
+• carnival_completions: unique active (participant_id, stall_id) unless the stall is flagged repeatable.
+• side_quest_completions: unique active (side_quest_id, company_id).
+• company_evaluations: unique (company_id, judge_id); submitted rows are locked by function, reopened only by an organiser.
+• idempotency_keys: unique key; a replayed key returns the stored result instead of writing again.
+4.4 Ledger and ranking
+score_transactions is append-only: participant, category, source type and id, points, tier, awarded_by, awarded_at, company, department, status (active/revoked/corrected), supersedes_id, reason. A correction inserts a new row and marks the old one, so history is never lost.
+A view participant_totals sums only active rows and ranks them. Ties share a rank (the prize tie-break rule is an open item below). Participants never read that view; they call get_my_standing(), which returns only their own total, rank and the participant count.
+Company scores never enter this ledger. Individual and company scores are separate by construction.
+4.5 Settings (event_settings)
+cert_required_workshops (2), tier_points (defaults, overridable per stall), side_quest_points (5/10/20), side_quest_company_cap (10), criteria_weights (35/20/25/10), judge_aggregation (mean), presentation_penalty_rule (empty until you define it), current_phase, results_finalised.
+4.6 Function catalogue
+Function
+Callable by
+What it does
+search_participants(q)
+registration, organiser
+paginated search by name, phone, email, Booking ID, passport (max 20 rows, minimal fields)
+resolve_passport(number)
+any volunteer, organiser
+returns status (unassigned, active, replaced, revoked, invalid) and a minimal participant summary
+assign_passport(participant, number, key)
+registration, organiser
+validates, writes assignment, history and audit in one transaction
+replace_passport(participant, new_number, reason, key)
+registration, organiser
+as §3.5
+record_workshop_attendance(workshop, participant, key)
+workshop volunteer assigned to it, organiser
+rejects duplicates
+record_carnival_result(stall, participant, tier, key)
+stall volunteer assigned to it, organiser
+looks up points, writes completion and ledger row
+set_stall_status(stall, status, next_batch_at)
+assigned volunteer, organiser
+updates live status and history
+generate_team_proposal(seed, options) / confirm_team_proposal(id)
+organiser
+§6.1
+move_member(participant, company, department, reason)
+organiser, corporate volunteer
+audited
+set_executive(company, role, participant)
+organiser, corporate volunteer
+audited
+complete_side_quest(quest, company, contributors, key)
+corporate volunteer, organiser
+once per company, individual credit, company bonus capped
+award_activity_points(activity, targets, key)
+activity volunteer, organiser
+talent show, campfire, treasure hunt, custom
+mark_company_complete(company)
+that company's CEO
+notifies corporate volunteers
+override_score(txn, new_points or revoke, reason)
+organiser
+correction chain plus audit
+save_evaluation, submit_evaluation, reopen_evaluation
+judge, judge, organiser
+judge sees only assigned companies
+finalise_results, reopen_results
+organiser
+locks leaderboards and evaluations
+get_my_standing, get_my_dashboard, get_my_company
+participant
+single-call dashboard, company roster without anyone's scores
+compute_certificate_eligibility
+organiser
+eligible / not yet eligible / pending verification
+4.7 Row Level Security
+• Event tables have no direct insert, update or delete policy for participants or volunteers. Writes go through the functions above.
+• Participants can read only their own attendance, completions and ledger rows. They cannot read other participants or any total.
+• Volunteers cannot read the participants table directly; they use search_participants and resolve_passport.
+• Judges read only companies they are assigned to and their own evaluations.
+• Config tables (workshops, stalls, stall live status, map, sponsors, schedule) are readable by any signed-in user and writable by admins.
+• The master liveboard views are readable by organisers and volunteers only.
+• Audit log: readable by organisers, append-only for everyone.
+5. Frontend
+5.1 The shared scan flow (the key volunteer component)
+One component with five steps: Scan or type the passport → Resolve and show the participant (name, college, company) → Choose the outcome (attendance, tier, quest, points) → Confirm → Result (saved, duplicate, or queued). Attendance, carnival, side quests, talent show, campfire and treasure hunt are all configurations of it. A scan alone never awards anything; confirmation is always required.
+5.2 Volunteer UX rules
+Large touch targets, one primary action per screen, rear camera by default, a persistent manual-entry box, a visible offline banner with a pending count, a colour-coded result screen (green saved, amber duplicate or pending, red rejected with the reason), and a recent-scans list to undo mistakes by raising a correction request. Station selection is remembered per device.
+5.3 Participant portal
+One get_my_dashboard call feeds the home screen: name, passport, points, own rank, company and department, executives, completed and pending items, certificate status, and the sponsor banner slot. The digital passport lists workshops, carnival stalls (with tiers), corporate tasks, side quests, talent show, campfire and treasure hunt. The company page adds the problem statement, the company Drive link, department details and the member list. The workshop screen shows an Enroll button for seat planning only.
+5.4 Admin and judge
+Admin screens are data-dense tables with search, filters and CSV export. Judges get a focused layout: assigned companies, criteria with 0–100 inputs, live weighted preview, remarks, save draft, submit.
+5.5 Campus map
+A background image with pins stored as percentage coordinates in map_locations, so it scales on any screen. Pins are colour-coded (green open, orange in session, red or grey closed) with a legend and a list view. The organiser editor is tap-to-place for now. Positions start as placeholders; nothing is invented.
+5.6 Data fetching and refresh
+TanStack Query with short stale times. Participant dashboard polls every 45 seconds. Stall status uses Realtime on the one small table. Volunteer and admin live screens subscribe to their own feeds only, filtered by RLS.
+5.7 PWA and offline
+• Installable PWA with a cached app shell (service worker via a maintained Next.js integration such as Serwist). API responses are not cached.
+• Every volunteer write is expressed as an action {id (idempotency key), type, payload, created_at, status, attempts, last_error} stored in IndexedDB. No passwords or tokens are stored.
+• Sync runs on the online event, on a timer, and manually. The server answers saved, duplicate (treated as success) or rejected with a reason. Failed items stay visible until a volunteer resolves them.
+• If a scan cannot be resolved offline, it is queued as pending verification and re-validated against the live assignment when it syncs. Queued items are never shown as saved.
+• The action layer is built in the scanner phase so every flow is queue-ready from the start. The persistent queue and sync UI are finished in the hardening phase.
+• QR scanning goes through a thin wrapper around html5-qrcode. I will check its maintenance status during setup and can swap in an equivalent ZXing-based scanner without touching the flows.
+6. Corporate simulation logic
+6.1 Team generation
+• Eligible set: participants with an active passport who are not excluded.
+• Companies: shuffle with a stored random seed (reproducible, regenerable), optionally stratified by college so each company mixes colleges. Sizes differ by at most one when the count is not divisible by 5.
+• Departments: round-robin within each company so department sizes stay balanced (5 each at 30).
+• The result is saved as a proposal; organisers review, regenerate, edit, then confirm. Confirmation writes memberships transactionally. After that, changes go through move_member, with audit.
+• Because houses are companies and house cards are handed out Friday, I recommend generating and confirming the teams before Friday from the registered list, then fixing no-shows with manual moves. Late arrivals are added to the smallest department.
+6.2 Executives and phases
+CEO, CTO, COO, CPO and CFO are chosen from the company's own members by corporate volunteers or organisers after the team discussion. Organisers set the current phase using the nine-step timeline. Nothing closes or changes scores automatically when a time passes.
+6.3 CEO completion and Drive link
+Each company has a Drive link set by organisers and shown on its page. The CEO has a Mark work complete button; it raises a notification on the corporate volunteers' screen. It is recorded in the audit log.
+6.4 Side quests
+Organisers manage quests (name, description, difficulty, points, eligible companies, active, optional timing). A completion records the company, the contributing participant(s), individual credit, and the company bonus. The company bonus is calculated as LEAST(10, sum) on read, so the cap cannot be exceeded even if rows are edited. The screen shows remaining allowance.
+6.5 Treasure hunt
+Teams are the five companies. Checkpoints are event_activities with team scope; completions award team points, with optional individual points to members only if configured.
+7. Scoring formulas
+• Individual = sum of active ledger rows: workshop attendance, carnival tier points, departmental task credit, side-quest credit, talent show, campfire, treasure hunt, other configured activities.
+• Company base = Σ (weight × criterion average ÷ 100) for Departmental Challenges 35, Collaboration 20, Final Solution 25, Presentation 10 (maximum 90), where each criterion average is the mean of submitted judge scores (0–100).
+• Company final = base + LEAST(10, side-quest points) − configured penalties, clamped to 0–100.
+• Certificate = eligible when distinct verified workshop attendances ≥ cert_required_workshops; pending verification when attendance exists but is unverified; organiser approval is required before anything is issued.
+8. Testing
+Layer
+Tooling
+Covers
+Database
+supabase test db (SQL tests)
+every constraint, every function, RLS per role
+Logic
+Vitest
+randomizer balance, score formulas, QR parsing, offline queue states
+End-to-end
+Playwright (Chromium with fake camera, plus manual-entry paths)
+import → assign → activate → scan → score → liveboard → replace passport
+Concurrency and load
+scripts plus k6
+two volunteers assigning the same passport at once; duplicate scans; 40 volunteers writing while 150 participants poll
+Devices
+manual
+rear camera on Android Chrome and iOS Safari, PWA install, bad-lighting scans
+Critical test cases: duplicate and concurrent assignment rejected; replacement preserves every record; old passport rejected for login and scanning; participant cannot read another's data by editing a request; volunteer cannot grant themselves a role; duplicate attendance and stall completion blocked; side quest once per company and bonus never above 10; score correction keeps history and updates rank; judge cannot touch scores; submitted evaluation locked; offline replay creates no duplicates.
+9. Phased delivery
+Phase
+Dates
+Work
+Exit criteria
+0. Setup
+Nov 28–29
+Repo, Vercel, dev and prod Supabase projects, design tokens, passport print file (QR PDF, OVT26-00001… plus about 20 spares)
+App deploys; PDF ready for printing
+1. Foundation
+Nov 29–Dec 1
+Migrations, helper functions, RLS skeleton, staff accounts, login shell, role routing
+Migrations apply cleanly; staff can log in; role tests pass
+2. Identity (gate)
+Dec 1–4
+CSV import, participant search, assignment, activation, passport login, replacement, history, bulk-assign tool
+All passport acceptance tests pass, including concurrency
+3. Volunteer core
+Dec 4–6
+Scanner and manual fallback, shared scan flow, action layer, workshop attendance, carnival scoring, stall status, ledger, audit writer
+Full Saturday-morning flow works on a real phone
+4. Participant portal
+Dec 6–7
+Dashboard, digital passport, workshops, carnival, own rank, certificate status
+A participant sees correct points and rank after a scan
+5. Corporate simulation
+Dec 8–10
+Randomizer and proposals, manual moves, executives, roster, phases, problem statement, Drive link, CEO completion, side quests
+150 seeded users split into 5×6 teams; quest rules enforced
+6. Judges and liveboard
+Dec 10–11
+Judge dashboard, weighted scoring, aggregation, presentations and timers, public-stage draw, liveboards, overrides, audit UI, CSV
+Weighted totals verified against hand calculations
+7. Remaining features
+Dec 11–12
+Map and editor, stall directory, schedule, sponsor slot, treasure hunt, talent show, campfire, certificate review and export
+Feature freeze, end of Dec 12
+8. Hardening
+Dec 13–15
+Persistent offline queue and sync UI, security review, load and concurrency tests, device tests
+Test matrix green; no open P0 bugs
+9. Rehearsal and launch
+Dec 16–17
+Mock run with real volunteers, fixes, volunteer guide, production deploy, real import, final backup
+Mock run completes; production verified
+If the schedule slips, cut in this order: map editor polish, campfire and talent show modules, schedule editor, dark mode. Identity, scanning, scoring, corporate simulation, judging, liveboard and the offline queue are not cut.
+10. Deployment and operations
+• Environments: dev/demo and production are separate Supabase projects. Migrations are applied with the Supabase CLI.
+• Backups: the free tier does not provide automatic backups, so I will add one-click CSV exports plus a documented pg_dump routine, run before the event and every few hours during it. Consider Supabase Pro for the event month as inexpensive insurance, since free projects also pause when inactive.
+• Hosting terms: Vercel Hobby is intended for non-commercial use; check that a sponsored student event is acceptable.
+• Monitoring during the event: database size, egress, Realtime connections and messages, function errors.
+• Event-day runbook (delivered in docs): registration desk setup, paper fallback sheets, what to do when scanning fails, how to correct a wrong score, how to replace a passport, who to call for each portal.
+11. Risks
+• Campus wifi for about 200 devices. Volunteers should rely on mobile data as primary; test at the venue. The offline queue and paper stickers are the safety net, so the event never depends on the app.
+• Camera permission and lighting. Manual passport entry is always one tap away, and the confirmation screen shows the participant's name so typos are caught.
+• Scope. The full spec is large for 20 days; the cut order above protects the core.
+• Weak activation factor. Phone numbers can be known to classmates, so activation also requires the physical passport number and is rate limited; a volunteer can reset it.
+12. Still needed from you
+1.  Registration export: a sample or the column list (Booking ID, phone, college, email).
+2.  When to confirm teams (companies are the houses): before Friday from the registered list, or Friday after registration closes?
+3.  Who scores Departmental Challenges and Collaboration (the judges, or department evaluators entering marks)? I currently let judges score all four criteria and let organisers enter or override any criterion.
+4.  Passport printing deadline and how many spare passports you want.
+5.  Number of judges and whether the on-stage company is scored by all of them.
+6.  Tie-break rule for individual prizes.

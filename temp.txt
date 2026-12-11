@@ -1,0 +1,10 @@
+Seeding OVERTIME 2026 development data...
+  Organiser: admin@overtime26.dev / OvertimeAdmin#2026
+  Volunteers: reg.volunteer@overtime26.dev, stall.volunteer@overtime26.dev / Volunteer#2026
+  Judge: judge1@overtime26.dev / Judge#2026
+  Participants seeded:
+    - OVT26-00001 / Participant#2026 (Active)
+    - OVT26-00002 + phone 9876543211 or BK-1002 (Ready for /activate)
+    - OVT26-00003 / 9876543212 (1st-login forced password change)
+    - REG-0004, REG-0005 (Unassigned, ready for Stage 2 registration)
+Done!

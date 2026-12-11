@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#0f172a"/>
+  <rect x="44" y="44" width="424" height="424" rx="84" fill="none" stroke="#a78bfa" stroke-width="14"/>
+  <text x="256" y="246" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="112" font-weight="900" fill="#ffffff" letter-spacing="-4">OVT</text>
+  <text x="256" y="334" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="56" font-weight="700" fill="#c4b5fd" letter-spacing="6">2026</text>
+</svg>

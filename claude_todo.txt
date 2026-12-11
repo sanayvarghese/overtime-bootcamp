@@ -1,0 +1,71 @@
+Phase 0: Decisions and setup
+[ ] Create the Supabase project (separate dev and prod) and the Vercel project
+[ ] Scaffold Next.js, TypeScript, Tailwind and shadcn, with route groups for participant, volunteer, admin and judge
+
+Phase 1: Passport print file (start early, printing has lead time)
+
+[ ] Script to generate OVT26-00001… plus about 20 spares, QR codes, and a print-ready PDF
+[ ] Seed the passports inventory table with the same numbers
+
+Phase 2: Schema, auth and RLS
+
+[ ] Migrations for all ~33 tables, constraints and indexes
+[ ] Role and permission model (participant, volunteer with sub-permissions, organiser, judge), looked up in the database and never trusted from the client
+[ ] Passport-number login, with the internal auth email keyed to the participant UUID so replacement never touches the account
+[ ] Activation flow, signup disabled, and login rate limiting
+[ ] RLS policies, with SQL tests
+
+Phase 3: Identity slice (critical)
+
+[ ] CSV import (preview, validate, import), 150 participants
+[ ] Participant search by name, phone, email or Booking ID
+[ ] Passport assignment (scan, confirm, transactional)
+[ ] Passport replacement, with history and the rule that nothing else changes
+[ ] Tests: duplicate assignment, concurrent assignment, old passport rejected, data preserved after replacement
+
+Phase 4: Scanner and volunteer core
+
+[ ] QR scanner with manual fallback, then the shared scan flow
+[ ] Volunteer home and station selector
+[ ] Workshop attendance
+[ ] Carnival scoring (tiers, configurable points, duplicate block) and stall status
+[ ] Score ledger, own-rank function, and the audit log writer
+
+Phase 5: Participant portal
+
+[ ] Dashboard, digital passport, workshops, carnival view, activity history, certificate status
+
+Phase 6: Corporate simulation
+
+[ ] Randomizer (5 companies × 6 departments, balanced, regenerate before confirm)
+[ ] Manual move (dropdown first, drag-and-drop if time allows), with audit
+[ ] Executives, roster, phase control, problem statement, Drive link, CEO completion notification
+[ ] Side quests (once per company, individual credit, company bonus capped at 10)
+
+Phase 7: Judges and liveboard
+
+[ ] Judge dashboard (draft, submit, lock, organiser reopen)
+[ ] Weighted scoring, aggregation, presentation timing, public-stage draw
+[ ] Restricted liveboard (individual and company), filters, CSV export
+[ ] Organiser score override and revoke
+
+Phase 8: Remaining features
+
+[ ] Campus map and stall directory with placeholder positions
+[ ] Sponsor slot, schedule management, treasure hunt, talent show, generic night activities
+[ ] Certificate eligibility review and export
+
+Phase 9: Hardening
+
+[ ] Offline queue, sync states, pending-verification handling
+[ ] Test suite mapped to the 24 business rules and the acceptance list
+[ ] Load test with 150 participant sessions and 40 volunteers writing at once
+[ ] Real-device camera tests on Android and iOS (Safari PWA)
+[ ] Security review (service-role key, RLS bypass attempts, tampered requests)
+
+Phase 10: Launch
+
+[ ] Seed and demo data, environment example, deployment guide
+[ ] Admin and volunteer one-page guides
+[ ] Full mock run with real volunteers
+[ ] Production deploy, real import, backup export
