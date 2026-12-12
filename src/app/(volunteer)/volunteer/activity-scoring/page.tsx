@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Sparkles } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { generateIdempotencyKey } from "@/lib/utils";
@@ -33,6 +33,9 @@ export default function VolunteerActivityScoringPage() {
   const [selectedCompanyId, setSelectedCompanyId] = useState("");
   const [pointsOverride, setPointsOverride] = useState("");
   const [teamMsg, setTeamMsg] = useState<string | null>(null);
+  const [submittingTeam, setSubmittingTeam] = useState(false);
+  const submittingTeamRef = useRef(false);
+  const teamKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     Promise.all([
@@ -69,19 +72,33 @@ export default function VolunteerActivityScoringPage() {
     if (error) return { ok: false, message: error.message };
     return {
       ok: Boolean(data?.ok),
+      duplicate: Boolean(data?.duplicate),
       message: data?.message || "Points awarded.",
     };
   }
 
   async function handleAwardTeam() {
+    if (submittingTeamRef.current) return;
+    submittingTeamRef.current = true;
+    setSubmittingTeam(true);
     setTeamMsg(null);
-    const { data, error } = await supabase.rpc("award_activity_points", {
-      p_activity_id: selectedId,
-      p_company_id: selectedCompanyId,
-      p_points: Number(pointsOverride) || current?.default_points || 20,
-      p_idempotency_key: generateIdempotencyKey(),
-    });
-    setTeamMsg(error ? error.message : data?.message || "Team points awarded.");
+    const key = teamKeyRef.current ?? generateIdempotencyKey();
+    teamKeyRef.current = key;
+    try {
+      const { data, error } = await supabase.rpc("award_activity_points", {
+        p_activity_id: selectedId,
+        p_company_id: selectedCompanyId,
+        p_points: Number(pointsOverride) || current?.default_points || 20,
+        p_idempotency_key: key,
+      });
+      if (!error && data?.ok) {
+        teamKeyRef.current = null;
+      }
+      setTeamMsg(error ? error.message : data?.message || "Team points awarded.");
+    } finally {
+      submittingTeamRef.current = false;
+      setSubmittingTeam(false);
+    }
   }
 
   return (
@@ -140,7 +157,11 @@ export default function VolunteerActivityScoringPage() {
           <CardContent className="space-y-3">
             <select
               value={selectedCompanyId}
-              onChange={(e) => setSelectedCompanyId(e.target.value)}
+              onChange={(e) => {
+                setSelectedCompanyId(e.target.value);
+                teamKeyRef.current = null;
+                setTeamMsg(null);
+              }}
               className="h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm"
             >
               {companies.map((c) => (
@@ -149,8 +170,14 @@ export default function VolunteerActivityScoringPage() {
                 </option>
               ))}
             </select>
-            <Button className="w-full" onClick={handleAwardTeam}>
-              Award Team Points (+{pointsOverride || current.default_points})
+            <Button
+              className="w-full"
+              onClick={handleAwardTeam}
+              disabled={submittingTeam}
+            >
+              {submittingTeam
+                ? "Awarding..."
+                : `Award Team Points (+${pointsOverride || current.default_points})`}
             </Button>
             {teamMsg && (
               <p className="text-sm font-medium text-emerald-700">{teamMsg}</p>

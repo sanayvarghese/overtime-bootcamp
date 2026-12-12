@@ -9,7 +9,7 @@ export function Card({
   return (
     <div
       className={cn(
-        "glass-card relative isolate overflow-hidden rounded-2xl text-slate-900",
+        "glass-card corner-bracket relative isolate overflow-hidden rounded-2xl text-[#16141f]",
         className
       )}
       {...props}
@@ -42,7 +42,7 @@ export function CardTitle({
   return (
     <h3
       className={cn(
-        "font-display text-[15px] font-semibold tracking-tight text-slate-900",
+        "font-editorial text-[16.5px] font-bold tracking-[-0.02em] text-[#16141f]",
         className
       )}
       {...props}
@@ -56,7 +56,7 @@ export function CardDescription({
 }: React.HTMLAttributes<HTMLParagraphElement>) {
   return (
     <p
-      className={cn("text-[13px] leading-relaxed text-slate-500", className)}
+      className={cn("text-[13px] leading-relaxed text-[#5a566b]", className)}
       {...props}
     />
   );

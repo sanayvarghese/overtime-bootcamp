@@ -76,48 +76,97 @@ export default function LoginPage() {
     <div className="relative min-h-screen overflow-hidden">
       <AuroraBackground />
 
-      <div className="relative mx-auto grid min-h-screen w-full max-w-6xl items-center gap-10 px-4 py-10 lg:grid-cols-[1.05fr_0.95fr]">
+      <div className="relative mx-auto grid min-h-screen w-full max-w-6xl items-center gap-10 px-4 py-10 lg:grid-cols-[1.08fr_0.92fr]">
         {/* Brand panel */}
         <div className="hidden lg:block">
-          <div className="flex items-center gap-3">
-            <ChromeOrb size={46} />
-            <div>
-              <p className="font-display text-lg font-semibold tracking-tight text-slate-900">
-                OVERTIME <span className="text-iridescent">2026</span>
-              </p>
-              <p className="text-[10px] font-medium uppercase tracking-[0.22em] text-slate-500">
-                Articon · RSET Kochi
-              </p>
-            </div>
+          <ul className="portal-meta">
+            <li className="portal-date">18–20 Dec 2026</li>
+            <li>RSET Kochi</li>
+            <li>Articon AI Bootcamp</li>
+          </ul>
+
+          <div className="mt-7 flex items-center gap-4">
+            <img
+              src="/brand/rset-official.png"
+              alt="RSET Kochi"
+              className="h-9 w-auto object-contain brightness-0"
+            />
+            <span className="h-6 w-px bg-[rgba(42,30,70,0.16)]" aria-hidden />
+            <img
+              src="/brand/articon-official.png"
+              alt="Articon"
+              className="h-9 w-auto rounded-md object-contain"
+            />
           </div>
 
-          <h1 className="mt-10 max-w-lg font-display text-[2.6rem] font-semibold leading-[1.08] tracking-tight text-slate-900">
+          <div className="mt-5">
+            <img
+              src="/brand/overtime-wordmark.png"
+              alt="OVERTIME 2026"
+              className="h-14 w-auto object-contain"
+            />
+          </div>
+
+          <h1 className="font-editorial mt-7 max-w-lg text-[2.85rem] font-extrabold leading-[1.02] tracking-[-0.045em] text-[#16141f]">
             Articon&apos;s AI bootcamp at{" "}
-            <span className="text-iridescent">RSET Kochi</span>.
+            <em className="font-bold text-[#492074]">RSET Kochi</em>.
           </h1>
-          <p className="mt-4 max-w-md text-[13.5px] leading-relaxed text-slate-500">
+          <p className="mt-4 max-w-md text-[14px] leading-relaxed text-[#5a566b]">
             Workshops, carnival stalls, and a corporate simulation — built for
             students who want to ship.
           </p>
+
+          <dl className="mt-8 grid max-w-md grid-cols-3 border-y border-[rgba(42,30,70,0.14)] py-3">
+            <div>
+              <dt className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#5a566b]">
+                Days
+              </dt>
+              <dd className="font-numeral mt-1 text-lg font-semibold tracking-[-0.04em] text-[#16141f]">
+                03
+              </dd>
+            </div>
+            <div className="border-l border-[rgba(42,30,70,0.14)] pl-4">
+              <dt className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#5a566b]">
+                Stalls
+              </dt>
+              <dd className="font-numeral mt-1 text-lg font-semibold tracking-[-0.04em] text-[#16141f]">
+                13
+              </dd>
+            </div>
+            <div className="border-l border-[rgba(42,30,70,0.14)] pl-4">
+              <dt className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#5a566b]">
+                Companies
+              </dt>
+              <dd className="font-numeral mt-1 text-lg font-semibold tracking-[-0.04em] text-[#16141f]">
+                05
+              </dd>
+            </div>
+          </dl>
         </div>
 
         {/* Form */}
         <div className="w-full max-w-md justify-self-center lg:justify-self-end">
-          <div className="mb-6 flex items-center gap-3 lg:hidden">
-            <ChromeOrb size={40} />
-            <div>
-              <p className="font-display text-base font-semibold tracking-tight text-slate-900">
-                OVERTIME <span className="text-iridescent">2026</span>
-              </p>
-              <p className="text-[10px] font-medium uppercase tracking-[0.22em] text-slate-500">
-                Articon · RSET Kochi
-              </p>
+          <div className="mb-6 space-y-3 lg:hidden">
+            <ul className="portal-meta">
+              <li className="portal-date">18–20 Dec 2026</li>
+              <li>RSET Kochi</li>
+            </ul>
+            <div className="flex items-center gap-3">
+              <ChromeOrb size={36} />
+              <div>
+                <p className="font-editorial text-lg font-bold tracking-[-0.03em] text-[#16141f]">
+                  OVERTIME <em className="text-[#7431c5]">26</em>
+                </p>
+                <p className="font-mono text-[9.5px] font-medium uppercase tracking-[0.2em] text-[#5a566b]">
+                  Articon · RSET Kochi
+                </p>
+              </div>
             </div>
           </div>
 
           <Card className="reveal">
             <CardHeader className="pb-4">
-              <div className="grid grid-cols-2 gap-1 rounded-xl border border-white/70 bg-violet-50/70 p-1">
+              <div className="grid grid-cols-2 gap-1 rounded-full border border-[rgba(42,30,70,0.14)] bg-[#f7f5fc] p-1">
                 <button
                   type="button"
                   onClick={() => {
@@ -125,10 +174,10 @@ export default function LoginPage() {
                     setError(null);
                   }}
                   className={cn(
-                    "flex items-center justify-center gap-1.5 rounded-lg py-2 text-[13px] font-medium transition-all",
+                    "flex items-center justify-center gap-1.5 rounded-full py-2 text-[13px] font-semibold transition-all",
                     mode === "participant"
                       ? "btn-iridescent text-white"
-                      : "text-slate-600 hover:text-slate-900"
+                      : "text-[#5a566b] hover:text-[#16141f]"
                   )}
                 >
                   <CreditCard className="h-4 w-4" />
@@ -141,17 +190,17 @@ export default function LoginPage() {
                     setError(null);
                   }}
                   className={cn(
-                    "flex items-center justify-center gap-1.5 rounded-lg py-2 text-[13px] font-medium transition-all",
+                    "flex items-center justify-center gap-1.5 rounded-full py-2 text-[13px] font-semibold transition-all",
                     mode === "staff"
                       ? "btn-iridescent text-white"
-                      : "text-slate-600 hover:text-slate-900"
+                      : "text-[#5a566b] hover:text-[#16141f]"
                   )}
                 >
                   <Shield className="h-4 w-4" />
                   <span>Staff &amp; Judges</span>
                 </button>
               </div>
-              <CardTitle className="pt-3 text-lg">
+              <CardTitle className="pt-3 text-xl">
                 {mode === "participant" ? "Participant login" : "Staff login"}
               </CardTitle>
               <CardDescription>
@@ -202,7 +251,7 @@ export default function LoginPage() {
                     <Label htmlFor="password">Password</Label>
                     <Link
                       href="/password-recovery"
-                      className="text-[11px] font-medium text-violet-700 hover:text-violet-900"
+                      className="text-[11px] font-medium text-[#492074] hover:text-[#23134e]"
                     >
                       Forgot password?
                     </Link>
@@ -226,11 +275,11 @@ export default function LoginPage() {
               </form>
 
               {mode === "staff" && (
-                <div className="mt-5 border-t border-violet-900/5 pt-4 text-center text-[12px] text-slate-600">
+                <div className="mt-5 border-t border-[rgba(42,30,70,0.12)] pt-4 text-center text-[12px] text-[#5a566b]">
                   New volunteer?{" "}
                   <Link
                     href="/volunteer-signup"
-                    className="font-medium text-violet-700 underline underline-offset-4 hover:text-violet-900"
+                    className="font-medium text-[#492074] underline underline-offset-4 hover:text-[#23134e]"
                   >
                     Sign up for approval
                   </Link>
@@ -238,7 +287,7 @@ export default function LoginPage() {
               )}
 
               {canInstall && !isInstalled && (
-                <div className="mt-4 pt-3 border-t border-violet-900/5 flex justify-center">
+                <div className="mt-4 flex justify-center border-t border-[rgba(42,30,70,0.12)] pt-3">
                   <Button
                     type="button"
                     variant="outline"

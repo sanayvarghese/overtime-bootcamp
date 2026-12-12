@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
@@ -62,11 +62,14 @@ export function VolunteerScanFlow({
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [result, setResult] = useState<ScanOutcomeResult | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+  const pendingKeyRef = useRef<string | null>(null);
 
   async function handleScan(passportNumber: string) {
     setLookupError(null);
     setResult(null);
     setParticipant(null);
+    pendingKeyRef.current = null;
 
     const { data, error } = await supabase.rpc("resolve_passport", {
       p_passport_number: passportNumber,
@@ -91,14 +94,18 @@ export function VolunteerScanFlow({
   }
 
   async function handleConfirmClick() {
-    if (!participant || !canConfirm) return;
+    if (!participant || !canConfirm || submittingRef.current) return;
+    submittingRef.current = true;
     setSubmitting(true);
     setResult(null);
-    const idempotencyKey = generateIdempotencyKey();
+    const idempotencyKey = pendingKeyRef.current ?? generateIdempotencyKey();
+    pendingKeyRef.current = idempotencyKey;
 
     if (offlineRpc && typeof navigator !== "undefined" && !navigator.onLine) {
+      const { data: sessionData } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
       await enqueueOfflineAction({
         id: idempotencyKey,
+        userId: sessionData.session?.user?.id,
         rpcName: offlineRpc.rpcName,
         params: offlineRpc.buildParams(participant),
         label: offlineRpc.label(participant),
@@ -108,6 +115,7 @@ export function VolunteerScanFlow({
         kind: "duplicate",
         message: "Offline: Action queued locally and will sync automatically when online.",
       });
+      submittingRef.current = false;
       setSubmitting(false);
       return;
     }
@@ -123,8 +131,10 @@ export function VolunteerScanFlow({
       }
     } catch (err) {
       if (offlineRpc) {
+        const { data: sessionData } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
         await enqueueOfflineAction({
           id: idempotencyKey,
+          userId: sessionData.session?.user?.id,
           rpcName: offlineRpc.rpcName,
           params: offlineRpc.buildParams(participant),
           label: offlineRpc.label(participant),
@@ -141,11 +151,13 @@ export function VolunteerScanFlow({
         });
       }
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   }
 
   function resetScan() {
+    pendingKeyRef.current = null;
     setParticipant(null);
     setLookupError(null);
     setResult(null);

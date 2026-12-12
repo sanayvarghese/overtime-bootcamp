@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
@@ -35,6 +35,7 @@ export default function ParticipantWorkshopsPage() {
     kind: "success" | "error";
     message: string;
   } | null>(null);
+  const scanningLockRef = useRef(false);
 
   const { data, isLoading } = useQuery<DashboardData>({
     queryKey: ["participant-dashboard"],
@@ -46,31 +47,37 @@ export default function ParticipantWorkshopsPage() {
   });
 
   async function handleScanWorkshopQr(workshopId: string, token: string) {
+    if (scanningLockRef.current) return;
+    scanningLockRef.current = true;
     setFeedback(null);
-    const { data: res, error } = await supabase.rpc("complete_workshop_by_qr", {
-      p_workshop_id: workshopId,
-      p_qr_token: token,
-    });
-
-    if (error) {
-      setFeedback({ kind: "error", message: error.message });
-      return;
-    }
-
-    if (!res?.ok) {
-      setFeedback({
-        kind: "error",
-        message: res?.message || "Invalid workshop QR code.",
+    try {
+      const { data: res, error } = await supabase.rpc("complete_workshop_by_qr", {
+        p_workshop_id: workshopId,
+        p_qr_token: token,
       });
-      return;
-    }
 
-    setFeedback({
-      kind: "success",
-      message: res.message || "Workshop marked completed!",
-    });
-    setScanningWorkshopId(null);
-    queryClient.invalidateQueries({ queryKey: ["participant-dashboard"] });
+      if (error) {
+        setFeedback({ kind: "error", message: error.message });
+        return;
+      }
+
+      if (!res?.ok) {
+        setFeedback({
+          kind: "error",
+          message: res?.message || "Invalid workshop QR code.",
+        });
+        return;
+      }
+
+      setFeedback({
+        kind: "success",
+        message: res.message || "Workshop marked completed!",
+      });
+      setScanningWorkshopId(null);
+      queryClient.invalidateQueries({ queryKey: ["participant-dashboard"] });
+    } finally {
+      scanningLockRef.current = false;
+    }
   }
 
   if (isLoading || !data) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   AlertCircle,
@@ -8,9 +8,11 @@ import {
   CreditCard,
   Search,
   User,
+  UserPlus,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { generateIdempotencyKey } from "@/lib/utils";
+import { SpotRegisterForm } from "@/components/registration/spot-register-form";
 import { PassportScanner } from "@/components/scan/passport-scanner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -43,9 +45,12 @@ function PassportAssignmentContent() {
   const [selected, setSelected] = useState<ParticipantRow | null>(null);
   const [scannedPassport, setScannedPassport] = useState<string | null>(null);
   const [scanStatusMsg, setScanStatusMsg] = useState<string | null>(null);
+  const submittingRef = useRef(false);
+  const pendingKeyRef = useRef<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [showSpotForm, setShowSpotForm] = useState(false);
 
   async function loadAll() {
     const { data, error: rpcErr } = await supabase.rpc(
@@ -111,11 +116,13 @@ function PassportAssignmentContent() {
   }
 
   async function handleConfirmAssign() {
-    if (!selected || !scannedPassport) return;
+    if (!selected || !scannedPassport || submittingRef.current) return;
+    submittingRef.current = true;
     setError(null);
     setSubmitting(true);
     try {
-      const idempotencyKey = generateIdempotencyKey();
+      const idempotencyKey = pendingKeyRef.current ?? generateIdempotencyKey();
+      pendingKeyRef.current = idempotencyKey;
       const { data, error: rpcErr } = await supabase.rpc("assign_passport", {
         p_participant_id: selected.id,
         p_passport_number: scannedPassport,
@@ -127,6 +134,8 @@ function PassportAssignmentContent() {
         return;
       }
 
+      pendingKeyRef.current = null;
+
       setSuccessMsg(
         `Assigned ${data.passport_number} to ${data.full_name}. Account is ready for participant activation.`
       );
@@ -136,6 +145,7 @@ function PassportAssignmentContent() {
       setQuery("");
       loadAll();
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   }
@@ -178,15 +188,39 @@ function PassportAssignmentContent() {
         <CardContent className="space-y-3">
           {!selected ? (
             <>
-              <div className="relative">
-                <Search className="h-4 w-4 text-slate-400 absolute left-3 top-3" />
-                <Input
-                  className="pl-9"
-                  placeholder="Filter by name, phone, or Booking ID..."
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative flex-1 min-w-[200px]">
+                  <Search className="h-4 w-4 text-slate-400 absolute left-3 top-3" />
+                  <Input
+                    className="pl-9"
+                    placeholder="Filter by name, phone, or Booking ID..."
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={showSpotForm ? "secondary" : "outline"}
+                  onClick={() => setShowSpotForm((v) => !v)}
+                >
+                  <UserPlus className="h-4 w-4" />
+                  <span>Spot Register</span>
+                </Button>
               </div>
+              {showSpotForm && (
+                <SpotRegisterForm
+                  submitLabel="Register & Select"
+                  onCancel={() => setShowSpotForm(false)}
+                  onSuccess={(participant, message) => {
+                    setShowSpotForm(false);
+                    setError(null);
+                    setSuccessMsg(message);
+                    setAllParticipants((prev) => [participant, ...prev]);
+                    setSelected(participant);
+                  }}
+                />
+              )}
               <div className="space-y-2 max-h-72 overflow-y-auto">
                 {candidates.map((c) => (
                   <button

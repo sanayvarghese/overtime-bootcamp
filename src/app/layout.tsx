@@ -1,17 +1,39 @@
 import type { Metadata, Viewport } from "next";
-import { Manrope, Sora } from "next/font/google";
+import {
+  IBM_Plex_Mono,
+  Instrument_Sans,
+  Playfair_Display,
+  Unbounded,
+} from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/providers";
 
-const manrope = Manrope({
+const playfair = Playfair_Display({
   subsets: ["latin"],
-  variable: "--font-manrope",
+  weight: ["600", "700", "800"],
+  style: ["normal", "italic"],
+  variable: "--font-playfair",
   display: "swap",
 });
 
-const sora = Sora({
+const instrumentSans = Instrument_Sans({
   subsets: ["latin"],
-  variable: "--font-sora",
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-instrument",
+  display: "swap",
+});
+
+const ibmPlexMono = IBM_Plex_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-ibm-mono",
+  display: "swap",
+});
+
+const unbounded = Unbounded({
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+  variable: "--font-unbounded",
   display: "swap",
 });
 
@@ -23,7 +45,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#fbfaff",
+  themeColor: "#ffffff",
   width: "device-width",
   initialScale: 1,
 };
@@ -37,9 +59,9 @@ export default function RootLayout({
     <html
       lang="en"
       data-scroll-behavior="smooth"
-      className={`${manrope.variable} ${sora.variable}`}
+      className={`${playfair.variable} ${instrumentSans.variable} ${ibmPlexMono.variable} ${unbounded.variable}`}
     >
-      <body className="min-h-screen bg-[#fbfaff] text-slate-900 antialiased">
+      <body className="min-h-screen bg-[#ffffff] text-[#16141f] antialiased">
         <Providers>{children}</Providers>
       </body>
     </html>

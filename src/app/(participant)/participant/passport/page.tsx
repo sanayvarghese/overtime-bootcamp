@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import QRCode from "qrcode";
 import {
   BookOpen,
@@ -47,57 +48,76 @@ interface ParticipantInfo {
   college: string | null;
 }
 
+interface PassportQueryData {
+  participant: ParticipantInfo | null;
+  totalPoints: number;
+  txs: ScoreTx[];
+  stalls: Stall[];
+  completions: CarnivalComp[];
+}
+
 export default function ParticipantPassportPage() {
   const supabase = createClient();
-  const [participant, setParticipant] = useState<ParticipantInfo | null>(null);
   const [passportQrSvg, setPassportQrSvg] = useState<string>("");
-  const [totalPoints, setTotalPoints] = useState(0);
-  const [txs, setTxs] = useState<ScoreTx[]>([]);
-  const [stalls, setStalls] = useState<Stall[]>([]);
-  const [completions, setCompletions] = useState<CarnivalComp[]>([]);
   const [page, setPage] = useState<0 | 1 | 2>(0);
 
+  const { data } = useQuery<PassportQueryData>({
+    queryKey: ["participant-passport"],
+    queryFn: async () => {
+      const [dashRes, txRes, stallRes, compRes] = await Promise.all([
+        supabase.rpc("get_my_dashboard"),
+        supabase
+          .from("score_transactions")
+          .select("id, category, points, performance_tier, awarded_at")
+          .eq("status", "active")
+          .order("awarded_at", { ascending: false }),
+        supabase
+          .from("stalls")
+          .select("id, stall_number, role_title")
+          .eq("is_active", true)
+          .order("stall_number", { ascending: true }),
+        supabase
+          .from("carnival_completions")
+          .select(
+            "id, stall_id, points_awarded, recorded_at, performance_tiers(code, label)"
+          )
+          .eq("status", "active")
+          .order("recorded_at", { ascending: true }),
+      ]);
+
+      if (dashRes.error) throw new Error(dashRes.error.message);
+
+      return {
+        participant: (dashRes.data?.participant as ParticipantInfo) ?? null,
+        totalPoints: dashRes.data?.standing?.total_points ?? 0,
+        txs: (txRes.data as ScoreTx[]) || [],
+        stalls: (stallRes.data as Stall[]) || [],
+        completions: (compRes.data as unknown as CarnivalComp[]) || [],
+      };
+    },
+  });
+
+  const participant = data?.participant ?? null;
+  const totalPoints = data?.totalPoints ?? 0;
+  const txs = data?.txs ?? [];
+  const stalls = data?.stalls ?? [];
+  const completions = data?.completions ?? [];
+
   useEffect(() => {
-    Promise.all([
-      supabase.rpc("get_my_dashboard"),
-      supabase
-        .from("score_transactions")
-        .select("id, category, points, performance_tier, awarded_at")
-        .eq("status", "active")
-        .order("awarded_at", { ascending: false }),
-      supabase
-        .from("stalls")
-        .select("id, stall_number, role_title")
-        .eq("is_active", true)
-        .order("stall_number", { ascending: true }),
-      supabase
-        .from("carnival_completions")
-        .select(
-          "id, stall_id, points_awarded, recorded_at, performance_tiers(code, label)"
-        )
-        .eq("status", "active")
-        .order("recorded_at", { ascending: true }),
-    ]).then(([dashRes, txRes, stallRes, compRes]) => {
-      if (dashRes.data?.participant) {
-        const pInfo = dashRes.data.participant as ParticipantInfo;
-        setParticipant(pInfo);
-        setTotalPoints(dashRes.data.standing?.total_points ?? 0);
-        if (pInfo.current_passport) {
-          QRCode.toString(pInfo.current_passport, {
-            type: "svg",
-            margin: 1,
-            width: 88,
-            color: { dark: "#0f172a", light: "#ffffff" },
-          })
-            .then((svg) => setPassportQrSvg(svg))
-            .catch(() => {});
-        }
-      }
-      setTxs((txRes.data as ScoreTx[]) || []);
-      setStalls((stallRes.data as Stall[]) || []);
-      setCompletions((compRes.data as unknown as CarnivalComp[]) || []);
-    });
-  }, [supabase]);
+    const code = participant?.current_passport;
+    if (!code) {
+      setPassportQrSvg("");
+      return;
+    }
+    QRCode.toString(code, {
+      type: "svg",
+      margin: 1,
+      width: 88,
+      color: { dark: "#0f172a", light: "#ffffff" },
+    })
+      .then((svg) => setPassportQrSvg(svg))
+      .catch(() => {});
+  }, [participant?.current_passport]);
 
   // Group all stickers by stall (supports multiple stickers per stall)
   const stickersByStall = new Map<string, CarnivalComp[]>();

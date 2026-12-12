@@ -71,27 +71,22 @@ export default function JudgeDashboardPage() {
 
   return (
     <div className="space-y-5">
-      <section className="reveal relative overflow-hidden rounded-3xl border border-white/70 bg-white/70 p-5 shadow-[var(--shadow-ambient)] backdrop-blur-xl sm:p-7">
+      <section className="glass-card corner-bracket reveal relative overflow-hidden rounded-2xl p-5 sm:p-7">
         <div
           aria-hidden
-          className="pointer-events-none absolute -right-24 -top-32 h-80 w-80 rounded-full bg-[radial-gradient(circle,rgba(124,58,237,.18),transparent_65%)] blur-2xl"
+          className="pointer-events-none absolute -right-24 -top-32 h-80 w-80 rounded-full bg-[radial-gradient(circle,rgba(178,136,237,0.18),transparent_65%)] blur-2xl"
         />
         <div className="relative flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="default">
-                <Star className="h-3 w-3" />
-                Evaluation panel
-              </Badge>
-              <Badge variant="secondary">
-                {assigned.length} assigned
-              </Badge>
-            </div>
+            <ul className="portal-meta">
+              <li className="portal-date">Evaluation panel</li>
+              <li>{assigned.length} assigned</li>
+            </ul>
             <div>
-              <h1 className="font-display text-2xl font-semibold tracking-tight text-slate-900">
-                Evaluation Panel
+              <h1 className="font-editorial text-2xl font-bold tracking-[-0.03em] text-[#16141f] sm:text-[1.85rem]">
+                Evaluation <em className="font-semibold text-[#492074]">Panel</em>
               </h1>
-              <p className="mt-0.5 text-[13px] text-slate-500">
+              <p className="mt-0.5 text-[13px] text-[#5a566b]">
                 Score your assigned companies.
               </p>
             </div>
@@ -110,8 +105,8 @@ export default function JudgeDashboardPage() {
             </div>
           </div>
           <div className="flex items-center gap-4">
-            <ChromeOrb size={64} className="sm:hidden" />
-            <ChromeOrb size={92} className="hidden sm:block" />
+            <ChromeOrb size={60} className="sm:hidden" />
+            <ChromeOrb size={86} className="hidden sm:block" />
           </div>
         </div>
       </section>
@@ -215,12 +210,12 @@ export default function JudgeDashboardPage() {
                   <div className="flex items-center gap-4 sm:w-[22rem]">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-end justify-between">
-                        <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-slate-500">
+                        <span className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-[#5a566b]">
                           Weighted base
                         </span>
-                        <span className="font-display text-lg font-semibold text-slate-900">
+                        <span className="font-numeral text-lg font-semibold tracking-[-0.04em] text-[#16141f]">
                           {score}
-                          <span className="text-[11px] font-medium text-slate-500">
+                          <span className="font-mono text-[11px] font-medium text-[#5a566b]">
                             {" "}
                             / 90
                           </span>

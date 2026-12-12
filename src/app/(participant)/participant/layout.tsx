@@ -4,6 +4,7 @@ import {
   Building2,
   CreditCard,
   LayoutDashboard,
+  Map as MapIcon,
   Store,
 } from "lucide-react";
 import { PortalShell, type NavItem } from "@/components/portal-shell";
@@ -29,6 +30,11 @@ const navItems: NavItem[] = [
     href: "/participant/carnival",
     label: "Carnival",
     icon: <Store className="h-4 w-4" />,
+  },
+  {
+    href: "/participant/map",
+    label: "Campus Map",
+    icon: <MapIcon className="h-4 w-4" />,
   },
   {
     href: "/participant/company",

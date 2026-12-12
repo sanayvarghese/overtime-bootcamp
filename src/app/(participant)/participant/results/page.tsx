@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Award, CheckCircle2, Clock, Trophy } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import type { DashboardData } from "@/app/(participant)/participant/dashboard/page";
@@ -13,28 +13,41 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 
+interface ResultsQueryData {
+  dash: DashboardData | null;
+  byCategory: Record<string, number>;
+}
+
 export default function ParticipantResultsPage() {
   const supabase = createClient();
-  const [dash, setDash] = useState<DashboardData | null>(null);
-  const [byCategory, setByCategory] = useState<Record<string, number>>({});
 
-  useEffect(() => {
-    Promise.all([
-      supabase.rpc("get_my_dashboard"),
-      supabase
-        .from("score_transactions")
-        .select("category, points")
-        .eq("status", "active"),
-    ]).then(([dRes, txRes]) => {
-      if (dRes.data) setDash(dRes.data as DashboardData);
+  const { data } = useQuery<ResultsQueryData>({
+    queryKey: ["participant-results"],
+    queryFn: async () => {
+      const [dRes, txRes] = await Promise.all([
+        supabase.rpc("get_my_dashboard"),
+        supabase
+          .from("score_transactions")
+          .select("category, points")
+          .eq("status", "active"),
+      ]);
+      if (dRes.error) throw new Error(dRes.error.message);
+
       const grouped: Record<string, number> = {};
       for (const row of (txRes.data as { category: string; points: number }[]) ||
         []) {
         grouped[row.category] = (grouped[row.category] || 0) + row.points;
       }
-      setByCategory(grouped);
-    });
-  }, [supabase]);
+
+      return {
+        dash: (dRes.data as DashboardData) ?? null,
+        byCategory: grouped,
+      };
+    },
+  });
+
+  const dash = data?.dash ?? null;
+  const byCategory = data?.byCategory ?? {};
 
   if (!dash) {
     return <div className="h-40 rounded-xl bg-slate-200 animate-pulse" />;

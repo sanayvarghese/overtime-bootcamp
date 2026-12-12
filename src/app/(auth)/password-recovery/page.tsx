@@ -72,10 +72,10 @@ function PasswordRecoveryContent() {
         <div className="flex items-center justify-center gap-3">
           <ChromeOrb size={38} />
           <div>
-            <p className="font-display text-base font-semibold tracking-tight text-slate-900">
-              OVERTIME <span className="text-iridescent">2026</span>
+            <p className="font-editorial text-lg font-bold tracking-[-0.03em] text-[#16141f]">
+              OVERTIME <em className="text-[#7431c5]">26</em>
             </p>
-            <p className="text-[10px] font-medium uppercase tracking-[0.22em] text-slate-500">
+            <p className="font-mono text-[9.5px] font-medium uppercase tracking-[0.2em] text-[#5a566b]">
               Articon · RSET Kochi
             </p>
           </div>

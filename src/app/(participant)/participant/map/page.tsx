@@ -1,349 +1,321 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
-  Check,
+  Calendar,
   ChevronRight,
-  List,
-  Map as MapIcon,
+  Clock,
+  ExternalLink,
   MapPin,
-  Sparkles,
+  Navigation,
+  Store,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { IconTile, ProgressBar } from "@/components/ui/iridescent";
-import { pinColors, statusLabels, statusVariant } from "@/lib/carnival";
-import type {
-  MapPinItem,
-  ParticipantStall,
-  StallStatus,
-} from "@/lib/carnival-types";
+import {
+  CAMPUS_VENUES,
+  type DayFilter,
+  getGoogleMapsDirectionsUrl,
+  getVenueScheduleForDay,
+  venueMatchesDay,
+} from "@/lib/campus-venues";
+import { useParticipantStalls } from "@/lib/use-participant-stalls";
 import { cn } from "@/lib/utils";
 
-export default function ParticipantCarnivalPage() {
-  const supabase = createClient();
-  const [view, setView] = useState<"map" | "list">("map");
-  const [pins, setPins] = useState<MapPinItem[]>([]);
-  const [stalls, setStalls] = useState<ParticipantStall[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+const CampusOsmMap = dynamic(
+  () => import("@/components/map/campus-osm-map"),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-[420px] w-full animate-pulse rounded-xl bg-slate-100 sm:h-[480px]" />
+    ),
+  }
+);
 
-  const stallMap = useMemo(
-    () => new Map(stalls.map((stall) => [stall.id, stall])),
-    [stalls]
+const DAY_FILTERS: { id: DayFilter; label: string }[] = [
+  { id: "all", label: "All Days" },
+  { id: "Friday", label: "Friday" },
+  { id: "Saturday", label: "Saturday" },
+  { id: "Sunday", label: "Sunday" },
+];
+
+export default function ParticipantMapPage() {
+  const [dayFilter, setDayFilter] = useState<DayFilter>("all");
+  const [selectedVenueId, setSelectedVenueId] = useState<string>("new-canteen");
+  const { stalls, loading: stallsLoading, stallCounts } =
+    useParticipantStalls();
+
+  const visibleVenues = useMemo(
+    () => CAMPUS_VENUES.filter((v) => venueMatchesDay(v, dayFilter)),
+    [dayFilter]
   );
-  const completedCount = stalls.filter((stall) => stall.completed).length;
 
-  async function refreshStatuses() {
-    const { data } = await supabase
-      .from("stall_live_status")
-      .select("stall_id, status, next_batch_at");
-    if (!data) return;
+  const selectedVenue = useMemo(() => {
+    const found = visibleVenues.find((v) => v.id === selectedVenueId);
+    return found ?? visibleVenues[0] ?? CAMPUS_VENUES[0];
+  }, [visibleVenues, selectedVenueId]);
 
-    const statusByStall = new Map(
-      (
-        data as {
-          stall_id: string;
-          status: StallStatus;
-          next_batch_at: string | null;
-        }[]
-      ).map((row) => [row.stall_id, row])
-    );
-
-    setStalls((prev) =>
-      prev.map((stall) => {
-        const next = statusByStall.get(stall.id);
-        return next
-          ? {
-              ...stall,
-              stall_live_status: {
-                status: next.status,
-                next_batch_at: next.next_batch_at,
-              },
-            }
-          : stall;
-      })
-    );
+  function handleDayFilterChange(nextDay: DayFilter) {
+    setDayFilter(nextDay);
+    const matching = CAMPUS_VENUES.filter((v) => venueMatchesDay(v, nextDay));
+    if (matching.length > 0 && !matching.some((v) => v.id === selectedVenueId)) {
+      setSelectedVenueId(matching[0].id);
+    }
   }
 
-  useEffect(() => {
-    let cancelled = false;
-
-    async function load() {
-      try {
-        const res = await fetch("/api/participant/stalls");
-        const json = await res.json();
-        if (!res.ok || !json.ok) {
-          throw new Error(json.error || "Failed to load the carnival.");
-        }
-        if (cancelled) return;
-        setStalls(json.stalls as ParticipantStall[]);
-        setPins(json.pins as MapPinItem[]);
-      } catch (err) {
-        if (!cancelled) {
-          setError(
-            err instanceof Error ? err.message : "Failed to load the carnival."
-          );
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-
-    load();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    let pollTimer: ReturnType<typeof setInterval> | null = null;
-    let channel: ReturnType<typeof supabase.channel> | null = null;
-
-    function startPolling() {
-      if (pollTimer) return;
-      pollTimer = setInterval(() => {
-        if (document.visibilityState === "visible") {
-          refreshStatuses();
-        }
-      }, 20_000);
-    }
-
-    async function init() {
-      const { data: modeRow } = await supabase
-        .from("event_settings")
-        .select("value")
-        .eq("key", "map_sync_mode")
-        .maybeSingle();
-
-      const mode = modeRow?.value === "polling" ? "polling" : "realtime";
-      if (mode === "polling") {
-        startPolling();
-        return;
-      }
-
-      channel = supabase
-        .channel(`stall-status-live-${Math.random().toString(36).slice(2)}`)
-        .on(
-          "postgres_changes",
-          { event: "*", schema: "public", table: "stall_live_status" },
-          () => {
-            refreshStatuses();
-          }
-        )
-        .subscribe((status) => {
-          if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-            startPolling();
-          }
-        });
-    }
-
-    init();
-
-    return () => {
-      if (pollTimer) clearInterval(pollTimer);
-      if (channel) supabase.removeChannel(channel);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  if (loading) {
-    return (
-      <div className="space-y-4">
-        <div className="h-10 w-56 animate-pulse rounded-xl bg-white/60" />
-        <div className="h-[420px] animate-pulse rounded-2xl bg-white/60" />
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="rounded-2xl border border-rose-200/70 bg-rose-50/80 p-4 text-sm text-rose-700 backdrop-blur">
-        {error}
-      </div>
-    );
-  }
+  const selectedSchedule = useMemo(
+    () => getVenueScheduleForDay(selectedVenue, dayFilter),
+    [selectedVenue, dayFilter]
+  );
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-xl font-semibold tracking-tight text-slate-900">
-            AI Career Carnival
+            Campus Map &amp; Venues
           </h1>
           <p className="text-[13px] text-slate-500">
-            Find a stall, meet the team, and check your progress.
+            RSET campus venues, 3-day schedule, and Google Maps directions.
           </p>
         </div>
 
-        <div className="flex gap-1">
-          <Button
-            size="sm"
-            variant={view === "map" ? "default" : "outline"}
-            onClick={() => setView("map")}
-          >
-            <MapIcon className="h-4 w-4" />
-            <span>Map</span>
+        <Link href="/participant/carnival">
+          <Button size="sm" variant="outline">
+            <Store className="h-4 w-4" />
+            <span>Carnival Stalls</span>
           </Button>
-          <Button
-            size="sm"
-            variant={view === "list" ? "default" : "outline"}
-            onClick={() => setView("list")}
-          >
-            <List className="h-4 w-4" />
-            <span>Directory</span>
-          </Button>
-        </div>
+        </Link>
       </div>
 
-      <div className="glass-card flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3">
-        <div className="flex items-center gap-3">
-          <IconTile tone="violet" size="sm">
-            <Sparkles className="h-4 w-4" />
-          </IconTile>
-          <div>
-            <p className="text-[13px] font-medium text-slate-900">
-              {completedCount} of {stalls.length} stalls stamped
-            </p>
-            <p className="text-[11px] text-slate-500">
-              Complete a stall challenge to earn its stamp.
-            </p>
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap gap-1.5">
+            {DAY_FILTERS.map((day) => (
+              <Button
+                key={day.id}
+                size="sm"
+                variant={dayFilter === day.id ? "default" : "outline"}
+                onClick={() => handleDayFilterChange(day.id)}
+                className="h-8 text-xs"
+              >
+                <Calendar className="h-3.5 w-3.5" />
+                <span>{day.label}</span>
+              </Button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap gap-3 text-[11px] text-slate-600">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-[#492074]" />
+              Carnival Stalls (New Canteen)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-indigo-600" />
+              Halls
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-amber-600" />
+              Old Canteen
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-emerald-600" />
+              Grounds
+            </span>
           </div>
         </div>
-        <ProgressBar
-          value={completedCount}
-          max={stalls.length}
-          className="w-full sm:w-40"
-        />
-      </div>
 
-      <div className="flex flex-wrap gap-3 text-[11px] text-slate-600">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-emerald-600" />
-          Open
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
-          In session
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-slate-400" />
-          Closed
-        </span>
-      </div>
+        <div className="grid gap-4 lg:grid-cols-12">
+          <Card className="lg:col-span-7">
+            <CardContent className="p-3">
+              <CampusOsmMap
+                venues={visibleVenues}
+                selectedVenueId={selectedVenue.id}
+                onSelectVenue={setSelectedVenueId}
+                className="h-[400px] w-full sm:h-[470px]"
+              />
+            </CardContent>
+          </Card>
 
-      {view === "map" ? (
-        <Card>
-          <CardContent className="p-3">
-            <div className="relative h-[420px] w-full overflow-hidden rounded-xl border border-violet-200/60 bg-violet-50/40 bg-[radial-gradient(rgba(124,58,237,.18)_1px,transparent_1px)] [background-size:20px_20px] sm:h-[480px]">
-              {pins.map((pin) => {
-                const stall = pin.stall_id
-                  ? stallMap.get(pin.stall_id)
-                  : null;
-                const status: StallStatus =
-                  stall?.stall_live_status?.status || "closed";
-                const pinClass = cn(
-                  "-translate-y-1/2 absolute flex items-center gap-1 rounded-full border-2 px-2.5 py-1 text-[11px] font-semibold shadow-sm transition-transform hover:scale-105",
-                  stall ? "-translate-x-1/2" : "translate-x-0",
-                  stall
-                    ? pinColors[status]
-                    : "bg-slate-800 border-slate-200 text-white"
-                );
-                const pinStyle = {
-                  left: stall
-                    ? `clamp(8%, ${pin.x_percent}%, 92%)`
-                    : `clamp(4%, ${pin.x_percent}%, 96%)`,
-                  top: `clamp(8%, ${pin.y_percent}%, 92%)`,
-                };
-
-                if (!stall) {
-                  return (
-                    <span
-                      key={pin.id}
-                      style={pinStyle}
-                      className={pinClass}
-                    >
-                      <MapPin className="h-3 w-3 shrink-0" />
-                      <span>{pin.label}</span>
-                    </span>
-                  );
-                }
-
-                return (
-                  <Link
-                    key={pin.id}
-                    href={`/participant/carnival/stall/${stall.id}`}
-                    style={pinStyle}
-                    className={pinClass}
-                  >
-                    <MapPin className="h-3 w-3 shrink-0" />
-                    <span>{stall.stall_number}</span>
-                  </Link>
-                );
-              })}
-            </div>
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {stalls.map((stall) => {
-            const status: StallStatus =
-              stall.stall_live_status?.status || "closed";
-            return (
-              <Link
-                key={stall.id}
-                href={`/participant/carnival/stall/${stall.id}`}
-                className="group glass-card lift rounded-2xl p-4 text-left"
-              >
+          <div className="space-y-4 lg:col-span-5">
+            <Card>
+              <CardContent className="p-4 space-y-3.5">
                 <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <span className="grid h-9 w-9 place-items-center rounded-full bg-violet-50 text-[11px] font-semibold text-violet-700">
-                      {String(stall.stall_number).padStart(2, "0")}
-                    </span>
-                    <div>
-                      <p className="text-[13px] font-semibold text-slate-900">
-                        {stall.role_title}
-                      </p>
-                      <p className="text-[11px] text-slate-500">
-                        {stall.volunteers.length > 0
-                          ? `${stall.volunteers.length} volunteer${stall.volunteers.length === 1 ? "" : "s"}`
-                          : "Volunteers pending"}
-                      </p>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="font-display text-base font-semibold text-slate-900">
+                        {selectedVenue.name}
+                      </h2>
+                      {selectedVenue.isCarnivalHub && (
+                        <Badge variant="default">All Stalls</Badge>
+                      )}
                     </div>
+                    <p className="mt-0.5 flex items-center gap-1 text-[11.5px] text-slate-500">
+                      <MapPin className="h-3.5 w-3.5 shrink-0 text-[#7431c5]" />
+                      <span>{selectedVenue.osmBuilding}</span>
+                    </p>
                   </div>
-                  <Badge variant={statusVariant(status)}>
-                    {statusLabels[status]}
-                  </Badge>
+
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <a
+                      href={getGoogleMapsDirectionsUrl(
+                        selectedVenue.lat,
+                        selectedVenue.lng
+                      )}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 rounded-lg bg-[#492074] px-2.5 py-1 text-[11px] font-medium text-white transition-colors hover:bg-[#3a195e]"
+                    >
+                      <Navigation className="h-3 w-3" />
+                      <span>Directions</span>
+                    </a>
+                    <a
+                      href={`https://www.openstreetmap.org/?mlat=${selectedVenue.lat}&mlon=${selectedVenue.lng}#map=19/${selectedVenue.lat}/${selectedVenue.lng}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 transition-colors hover:bg-slate-50"
+                    >
+                      <span>OSM</span>
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  </div>
                 </div>
-                {stall.description && (
-                  <p className="mt-3 line-clamp-2 text-[11.5px] leading-relaxed text-slate-500">
-                    {stall.description}
-                  </p>
+
+                <p className="text-[12.5px] leading-relaxed text-slate-600">
+                  {selectedVenue.description}
+                </p>
+
+                {selectedVenue.isCarnivalHub && (
+                  <div className="rounded-xl border border-violet-200/70 bg-violet-50/60 p-3 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-slate-900">
+                        <Store className="h-3.5 w-3.5 text-[#7431c5]" />
+                        AI Career Carnival
+                        {!stallsLoading ? ` (${stalls.length} Stalls)` : ""}
+                      </span>
+                      <Link href="/participant/carnival">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-7 px-2.5 text-[11px]"
+                        >
+                          Open Stalls
+                        </Button>
+                      </Link>
+                    </div>
+                    {!stallsLoading && (
+                      <div className="flex flex-wrap gap-3 text-[11px] text-slate-600">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="h-2 w-2 rounded-full bg-emerald-600" />
+                          {stallCounts.open} Open
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="h-2 w-2 rounded-full bg-amber-500" />
+                          {stallCounts.inSession} In session
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="h-2 w-2 rounded-full bg-slate-400" />
+                          {stallCounts.closed} Closed
+                        </span>
+                      </div>
+                    )}
+                  </div>
                 )}
-                <div className="mt-3 flex items-center justify-between">
-                  {stall.completed ? (
-                    <Badge variant="success">
-                      <Check className="h-3 w-3" />
-                      Stamped
-                    </Badge>
-                  ) : (
-                    <span className="text-[11px] text-slate-500">
-                      Not visited
-                    </span>
-                  )}
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-violet-700">
-                    Details
-                    <ChevronRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
-                  </span>
+
+                <div className="space-y-2 pt-1">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    Schedule at this venue
+                  </p>
+                  <div className="space-y-2 max-h-[220px] overflow-y-auto pr-1">
+                    {selectedSchedule.map((item, idx) => (
+                      <div
+                        key={`${item.day}-${item.time}-${idx}`}
+                        className="rounded-xl border border-slate-200/80 bg-white/80 px-3 py-2"
+                      >
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                          <span className="font-semibold text-[#7431c5]">
+                            {item.day}
+                          </span>
+                          <span className="inline-flex items-center gap-1 font-mono">
+                            <Clock className="h-3 w-3" />
+                            {item.time}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-[12.5px] font-medium text-slate-900">
+                          {item.title}
+                        </p>
+                        {item.note && (
+                          <p className="text-[11px] text-slate-500">
+                            {item.note}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </Link>
-            );
-          })}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardContent className="p-3">
+                <p className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Campus Venues ({visibleVenues.length})
+                </p>
+                <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-1">
+                  {visibleVenues.map((venue) => {
+                    const active = venue.id === selectedVenue.id;
+                    return (
+                      <div
+                        key={venue.id}
+                        className={cn(
+                          "flex items-center justify-between gap-2 rounded-xl border px-3 py-2 transition-colors",
+                          active
+                            ? "border-[#7431c5]/40 bg-violet-50/70 text-slate-900"
+                            : "border-transparent bg-white/60 text-slate-700 hover:border-slate-200 hover:bg-white"
+                        )}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setSelectedVenueId(venue.id)}
+                          className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-[12.5px] font-semibold">
+                              {venue.name}
+                            </p>
+                            <p className="truncate text-[11px] text-slate-500">
+                              {venue.osmBuilding}
+                            </p>
+                          </div>
+                          <ChevronRight
+                            className={cn(
+                              "h-3.5 w-3.5 shrink-0 text-slate-400",
+                              active && "text-[#7431c5]"
+                            )}
+                          />
+                        </button>
+                        <a
+                          href={getGoogleMapsDirectionsUrl(venue.lat, venue.lng)}
+                          target="_blank"
+                          rel="noreferrer"
+                          title={`Directions to ${venue.name}`}
+                          aria-label={`Google Maps directions to ${venue.name}`}
+                          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200/80 bg-white text-slate-600 transition-colors hover:border-[#7431c5]/40 hover:text-[#7431c5]"
+                        >
+                          <Navigation className="h-3.5 w-3.5" />
+                        </a>
+                      </div>
+                    );
+                  })}
+                </div>
+              </CardContent>
+            </Card>
+          </div>
         </div>
-      )}
+      </div>
     </div>
   );
 }

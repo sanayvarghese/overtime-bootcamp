@@ -8,8 +8,10 @@ import {
   RotateCcw,
   Search,
   UserCheck,
+  UserPlus,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { SpotRegisterForm } from "@/components/registration/spot-register-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -43,6 +45,7 @@ export default function VolunteerRegistrationPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [showSpotRegister, setShowSpotRegister] = useState(false);
 
   async function loadParticipants() {
     setError(null);
@@ -118,7 +121,15 @@ export default function VolunteerRegistrationPage() {
             Showing unassigned participants. Type to filter across all {allParticipants.length} participants instantly.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            variant={showSpotRegister ? "secondary" : "outline"}
+            onClick={() => setShowSpotRegister((v) => !v)}
+          >
+            <UserPlus className="h-4 w-4" />
+            <span>Spot Register</span>
+          </Button>
           <Link href="/volunteer/passport-assignment">
             <Button size="sm">
               <CreditCard className="h-4 w-4" />
@@ -133,6 +144,20 @@ export default function VolunteerRegistrationPage() {
           </Link>
         </div>
       </div>
+
+      {showSpotRegister && (
+        <SpotRegisterForm
+          onCancel={() => setShowSpotRegister(false)}
+          onSuccess={(participant, message) => {
+            setShowSpotRegister(false);
+            setError(null);
+            setNotice(message);
+            setFilterMode("unassigned");
+            setQuery(participant.full_name);
+            loadParticipants();
+          }}
+        />
+      )}
 
       <Card>
         <CardHeader>

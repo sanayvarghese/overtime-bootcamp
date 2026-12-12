@@ -3,11 +3,12 @@ import { cn } from "@/lib/utils";
 
 const badgeVariants: Record<string, string> = {
   default:
-    "bg-[linear-gradient(135deg,#5b21b6,#7c3aed_55%,#a21caf)] text-white shadow-[0_6px_14px_-8px_rgba(124,58,237,.7)]",
-  secondary: "border border-violet-100 bg-violet-50 text-violet-700",
-  success: "border border-emerald-200/70 bg-emerald-50 text-emerald-700",
-  warning: "border border-amber-200/70 bg-amber-50 text-amber-700",
-  danger: "border border-rose-200/70 bg-rose-50 text-rose-700",
+    "border border-transparent bg-[linear-gradient(113deg,#492074,#271444_56%,#3a2374)] text-white shadow-[0_4px_12px_-6px_rgba(35,19,78,.55)]",
+  secondary:
+    "border border-[rgba(42,30,70,0.14)] bg-[#f7f5fc] text-[#23134e]",
+  success: "border border-emerald-200/80 bg-emerald-50/90 text-emerald-800",
+  warning: "border border-amber-200/80 bg-amber-50/90 text-amber-800",
+  danger: "border border-rose-200/80 bg-rose-50/90 text-rose-800",
 };
 
 export function Badge({

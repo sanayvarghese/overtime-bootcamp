@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { MapPin, Save } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { CAMPUS_VENUES } from "@/lib/campus-venues";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -12,6 +14,16 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+
+const CampusOsmMap = dynamic(
+  () => import("@/components/map/campus-osm-map"),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-[360px] w-full animate-pulse rounded-xl bg-slate-100" />
+    ),
+  }
+);
 
 interface MapPinItem {
   id: string;
@@ -25,6 +37,7 @@ export default function AdminMapEditorPage() {
   const supabase = createClient();
   const [pins, setPins] = useState<MapPinItem[]>([]);
   const [selectedPinId, setSelectedPinId] = useState<string>("");
+  const [selectedVenueId, setSelectedVenueId] = useState<string>("new-canteen");
   const [notice, setNotice] = useState<string | null>(null);
 
   async function load() {
@@ -97,7 +110,24 @@ export default function AdminMapEditorPage() {
 
       <Card>
         <CardHeader className="pb-2">
-          <CardTitle className="text-sm">Select Pin to Move</CardTitle>
+          <CardTitle className="text-sm">RSET OpenStreetMap Campus Reference</CardTitle>
+          <CardDescription>
+            Participant map uses live OpenStreetMap tiles around Rajagiri School of Engineering &amp; Technology. All AI Career Carnival stalls are unified under New Canteen / SAC.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <CampusOsmMap
+            venues={CAMPUS_VENUES}
+            selectedVenueId={selectedVenueId}
+            onSelectVenue={setSelectedVenueId}
+            className="h-[360px] w-full"
+          />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm">Legacy Map Pin Positions</CardTitle>
           <CardDescription>
             Currently editing:{" "}
             <strong>

@@ -2,19 +2,24 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 /* ------------------------------------------------------------------ */
-/* Ambient background                                                  */
+/* Ambient background — Daylight Gallery from overtime-landing-page    */
 /* ------------------------------------------------------------------ */
 
 export function AuroraBackground() {
   return (
     <div
       aria-hidden
-      className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"
+      className="pointer-events-none fixed inset-0 -z-10 overflow-hidden select-none"
     >
-      <div className="absolute inset-0 bg-[#fbfaff]" />
-      <div className="aurora-blob left-[-12%] top-[-14%] h-[46rem] w-[46rem] bg-[radial-gradient(circle,rgba(124,58,237,.16),transparent_62%)]" />
-      <div className="aurora-blob bottom-[-18%] right-[-10%] h-[40rem] w-[40rem] bg-[radial-gradient(circle,rgba(192,38,211,.10),transparent_62%)] [animation-delay:-10s]" />
-      <div className="grain absolute inset-0" />
+      <div className="absolute inset-0 bg-[linear-gradient(180deg,#ffffff_0%,#f7f5fc_100%)]" />
+      <div className="gallery-paper absolute inset-0" />
+      <div className="gallery-glow absolute inset-0" />
+      {/* Architectural registration marks */}
+      <span className="absolute left-[7%] top-[36%] h-2.5 w-2.5 rotate-[9deg] border border-[#9666d8]/30" />
+      <span className="absolute right-[8%] top-[74%] h-3.5 w-3.5 -rotate-[13deg] border border-[#9666d8]/30" />
+      <span className="font-editorial pointer-events-none absolute -left-[1.2vw] bottom-[10%] text-[clamp(5.5rem,15vw,19rem)] font-bold leading-[0.88] tracking-[-0.07em] text-[#472963]/[0.025]">
+        OVERTIME
+      </span>
     </div>
   );
 }
@@ -106,14 +111,14 @@ export function PageHeader({
   return (
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div className="space-y-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="font-display text-xl font-semibold tracking-tight text-slate-900">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="font-editorial text-2xl font-bold tracking-[-0.03em] text-[#16141f] sm:text-[1.75rem]">
             {title}
           </h1>
           {badge}
         </div>
         {description && (
-          <p className="max-w-2xl text-[13px] leading-relaxed text-slate-500">
+          <p className="max-w-2xl text-[13px] leading-relaxed text-[#5a566b]">
             {description}
           </p>
         )}
@@ -135,7 +140,7 @@ export function InstrumentPanel({
   return (
     <div
       className={cn(
-        "overflow-hidden rounded-2xl border border-white/70 bg-violet-900/[0.06] shadow-[var(--shadow-ambient)] backdrop-blur-xl",
+        "overflow-hidden rounded-2xl border border-[rgba(42,30,70,0.14)] bg-[rgba(42,30,70,0.12)] shadow-[var(--shadow-ambient)] backdrop-blur-xl",
         className
       )}
     >
@@ -162,20 +167,20 @@ export function StatCell({
   progressMax?: number;
 }) {
   return (
-    <div className="bg-white/75 p-4 sm:p-5">
+    <div className="bg-white/90 p-4 transition-colors hover:bg-white sm:p-5">
       <div className="flex items-start gap-3">
         <IconTile tone={tone} size="sm">
           {icon}
         </IconTile>
         <div className="min-w-0">
-          <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-slate-500">
+          <p className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-[#5a566b]">
             {label}
           </p>
-          <p className="font-display text-lg font-semibold leading-tight text-slate-900 sm:text-xl">
+          <p className="font-numeral mt-0.5 text-lg font-semibold leading-tight tracking-[-0.04em] text-[#16141f] sm:text-xl">
             {value}
           </p>
           {sub && (
-            <p className="mt-0.5 text-[10.5px] leading-snug text-slate-500">
+            <p className="mt-1 text-[11px] leading-snug text-[#5a566b]">
               {sub}
             </p>
           )}
@@ -209,11 +214,11 @@ export function EmptyState({
         {icon}
       </IconTile>
       <div className="space-y-1">
-        <p className="font-display text-sm font-semibold text-slate-900">
+        <p className="font-editorial text-base font-bold text-[#16141f]">
           {title}
         </p>
         {description && (
-          <p className="mx-auto max-w-sm text-[13px] text-slate-500">
+          <p className="mx-auto max-w-sm text-[13px] text-[#5a566b]">
             {description}
           </p>
         )}

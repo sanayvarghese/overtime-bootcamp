@@ -9,11 +9,17 @@ import {
   Building2,
   CheckCircle2,
   Clock,
-  CreditCard,
   ExternalLink,
+  Map as MapIcon,
+  MapPin,
+  Navigation,
   Trophy,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import {
+  CAMPUS_VENUES,
+  getGoogleMapsDirectionsUrl,
+} from "@/lib/campus-venues";
 import { ChangePasswordCard } from "@/components/participant/change-password-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -113,7 +119,7 @@ export default function ParticipantDashboardPage() {
     );
   }
 
-  if (error || !data) {
+  if (!data) {
     return (
       <div className="rounded-2xl border border-rose-200/70 bg-rose-50/80 p-4 text-sm text-rose-700 backdrop-blur">
         {error instanceof Error ? error.message : "Failed to load dashboard."}
@@ -138,28 +144,26 @@ export default function ParticipantDashboardPage() {
   return (
     <div className="space-y-5">
       {/* Identity + standing */}
-      <section className="reveal relative overflow-hidden rounded-3xl border border-white/70 bg-white/70 p-5 shadow-[var(--shadow-ambient)] backdrop-blur-xl sm:p-7">
+      <section className="glass-card corner-bracket reveal relative overflow-hidden rounded-2xl p-5 sm:p-7">
         <div
           aria-hidden
-          className="pointer-events-none absolute -right-20 -top-28 h-80 w-80 rounded-full bg-[radial-gradient(circle,rgba(124,58,237,.16),transparent_65%)] blur-2xl"
+          className="pointer-events-none absolute -right-20 -top-28 h-80 w-80 rounded-full bg-[radial-gradient(circle,rgba(178,136,237,0.18),transparent_65%)] blur-2xl"
         />
         <div className="relative flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="default" className="font-mono">
-                <CreditCard className="h-3 w-3" />
+            <ul className="portal-meta">
+              <li className="portal-date">
                 {data.participant.current_passport || "No Passport"}
-              </Badge>
-              <Badge variant="secondary">
-                Rank #{data.standing.rank} of{" "}
-                {data.standing.total_participants}
-              </Badge>
-            </div>
+              </li>
+              <li>
+                Rank #{data.standing.rank} of {data.standing.total_participants}
+              </li>
+            </ul>
             <div>
-              <h1 className="font-display text-2xl font-semibold tracking-tight text-slate-900">
+              <h1 className="font-editorial text-2xl font-bold tracking-[-0.03em] text-[#16141f] sm:text-[1.85rem]">
                 {data.participant.full_name}
               </h1>
-              <p className="mt-0.5 text-[13px] text-slate-500">
+              <p className="mt-0.5 font-mono text-[11px] uppercase tracking-[0.08em] text-[#5a566b]">
                 {data.participant.college ||
                   data.participant.registration_id}
               </p>
@@ -176,20 +180,26 @@ export default function ParticipantDashboardPage() {
                   Workshops
                 </Button>
               </Link>
+              <Link href="/participant/map">
+                <Button size="sm" variant="outline">
+                  <MapIcon className="h-3.5 w-3.5" />
+                  Campus map
+                </Button>
+              </Link>
             </div>
           </div>
 
           <div className="flex items-center gap-4 sm:gap-5">
-            <ChromeOrb size={64} className="sm:hidden" />
-            <ChromeOrb size={92} className="hidden sm:block" />
+            <ChromeOrb size={60} className="sm:hidden" />
+            <ChromeOrb size={86} className="hidden sm:block" />
             <div>
-              <p className="font-display text-4xl font-semibold leading-none tracking-tight text-slate-900">
+              <p className="font-numeral text-3xl font-semibold leading-none tracking-[-0.05em] text-[#16141f] sm:text-4xl">
                 {data.standing.total_points}
-                <span className="ml-1 text-sm font-medium text-slate-500">
+                <span className="ml-1.5 font-mono text-xs font-medium uppercase tracking-[0.12em] text-[#5a566b]">
                   pts
                 </span>
               </p>
-              <p className="mt-1.5 text-[11px] font-medium uppercase tracking-[0.16em] text-slate-500">
+              <p className="mt-1.5 font-mono text-[10px] font-medium uppercase tracking-[0.16em] text-[#5a566b]">
                 Individual standing
               </p>
             </div>
@@ -350,6 +360,52 @@ export default function ParticipantDashboardPage() {
         </Card>
       </div>
 
+      <Card className="reveal [--reveal-delay:210ms]">
+        <CardHeader className="flex flex-row items-start justify-between gap-3">
+          <div className="space-y-1">
+            <CardTitle>Campus Map &amp; Venues</CardTitle>
+            <CardDescription>
+              RSET event locations and Google Maps directions.
+            </CardDescription>
+          </div>
+          <Link href="/participant/map">
+            <Button variant="outline" size="sm">
+              <MapIcon className="h-3.5 w-3.5" />
+              Open map
+            </Button>
+          </Link>
+        </CardHeader>
+        <CardContent>
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {CAMPUS_VENUES.map((venue) => (
+              <div
+                key={venue.id}
+                className="flex items-center justify-between gap-2 rounded-xl border border-violet-200/60 bg-white/60 px-3 py-2.5"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-[13px] font-medium text-slate-900">
+                    {venue.name}
+                  </p>
+                  <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-slate-500">
+                    <MapPin className="h-3 w-3 shrink-0 text-[#7431c5]" />
+                    <span className="truncate">{venue.osmBuilding}</span>
+                  </p>
+                </div>
+                <a
+                  href={getGoogleMapsDirectionsUrl(venue.lat, venue.lng)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 transition-colors hover:border-[#7431c5]/40 hover:text-[#7431c5]"
+                >
+                  <Navigation className="h-3 w-3" />
+                  <span>Directions</span>
+                </a>
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
       {data.sponsors.length > 0 && (
         <Card className="reveal [--reveal-delay:240ms]">
           <CardHeader className="pb-2">
@@ -377,7 +433,9 @@ export default function ParticipantDashboardPage() {
         </Card>
       )}
 
-      <ChangePasswordCard />
+      <div id="settings" className="scroll-mt-24">
+        <ChangePasswordCard />
+      </div>
     </div>
   );
 }
