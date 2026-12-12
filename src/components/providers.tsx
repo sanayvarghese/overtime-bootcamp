@@ -3,6 +3,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { GlobalLoadingIndicator } from "@/components/pwa/global-loading-indicator";
+import { GlobalOfflineIndicator } from "@/components/pwa/global-offline-indicator";
 import { PwaInstallProvider } from "@/components/pwa/pwa-install-context";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -145,6 +146,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     <QueryClientProvider client={queryClient}>
       <PwaInstallProvider>
         <GlobalLoadingIndicator />
+        <GlobalOfflineIndicator />
         {children}
       </PwaInstallProvider>
     </QueryClientProvider>
