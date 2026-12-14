@@ -1,4 +1,4 @@
-const STATIC_CACHE = "overtime26-static-v3";
+const STATIC_CACHE = "overtime26-static-v4";
 const TILES_CACHE = "overtime26-tiles-v3";
 const PAGES_CACHE = "overtime26-pages-v3";
 const API_CACHE = "overtime26-api-v3";
@@ -10,7 +10,14 @@ const CACHE_ALLOWLIST = new Set([
   API_CACHE,
 ]);
 
-const PRECACHE_URLS = ["/offline.html", "/manifest.json", "/icon.svg"];
+const PRECACHE_URLS = [
+  "/offline.html",
+  "/manifest.json",
+  "/icons/icon-96x96.png",
+  "/icons/icon-192x192.png",
+  "/icons/icon-512x512.png",
+  "/icons/apple-touch-icon.png",
+];
 const MAX_TILE_ENTRIES = 250;
 
 self.addEventListener("install", (event) => {
@@ -120,6 +127,7 @@ self.addEventListener("fetch", (event) => {
         url.pathname.startsWith("/assets/") ||
         url.pathname.startsWith("/brand/") ||
         url.pathname.startsWith("/fonts/") ||
+        url.pathname.startsWith("/icons/") ||
         url.pathname === "/icon.svg" ||
         url.pathname === "/manifest.json" ||
         url.pathname === "/offline.html")) ||

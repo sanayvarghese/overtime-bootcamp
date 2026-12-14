@@ -42,6 +42,21 @@ export const metadata: Metadata = {
   description:
     "Event management platform for OVERTIME 2026 — Articon, RSET Kochi.",
   manifest: "/manifest.json",
+  icons: {
+    icon: [
+      { url: "/icons/icon-96x96.png", sizes: "96x96", type: "image/png" },
+      { url: "/icons/icon-192x192.png", sizes: "192x192", type: "image/png" },
+    ],
+    shortcut: "/icons/icon-96x96.png",
+    apple: [
+      { url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+    ],
+  },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "OVERTIME 26",
+  },
 };
 
 export const viewport: Viewport = {
